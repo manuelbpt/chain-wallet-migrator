@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Chain Wallet Migrator · Playtomic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root {
+    /* Playtomic brand palette (from internal deck) */
+    --pt-blue: #335FFF;
+    --pt-blue-dark: #1F3FCC;
+    --pt-blue-soft: #D6DFFF;
+    --pt-neon: #CCFF00;
+    --pt-neon-dark: #B8E600;
+
+    /* Neutrals */
+    --pt-ink: #0B1020;
+    --pt-ink-soft: #2A3055;
+    --pt-muted: #6B6F87;
+    --pt-surface: #ffffff;
+    --pt-bg: #F4F5FB;
+    --pt-border: #E3E6F2;
+
+    /* Status */
+    --pt-warn: #B45309;
+    --pt-warn-bg: #FFF4DB;
+    --pt-error: #DC2626;
+    --pt-error-bg: #FEECEC;
+
+    /* System */
+    --radius: 14px;
+    --radius-sm: 8px;
+    --shadow-sm: 0 1px 2px rgba(11,16,32,.04), 0 1px 3px rgba(11,16,32,.06);
+    --shadow-md: 0 4px 12px rgba(11,16,32,.06), 0 12px 32px rgba(11,16,32,.07);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background: var(--pt-bg);
+    color: var(--pt-ink);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+  .page {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 48px 24px 96px;
+  }
+  header.hero {
+    text-align: center;
+    margin-bottom: 48px;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--pt-blue-soft);
+    color: var(--pt-blue-dark);
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .02em;
+    margin-bottom: 18px;
+  }
+  .badge::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--pt-blue);
+    box-shadow: 0 0 0 3px rgba(51,95,255,.18);
+  }
+  h1 {
+    font-family: 'Inter', system-ui, sans-serif;
+    font-weight: 800;
+    font-size: clamp(34px, 4.5vw, 48px);
+    line-height: 1.05;
+    letter-spacing: -.03em;
+    margin: 0 0 14px;
+    color: var(--pt-ink);
+  }
+  h1 .accent { color: var(--pt-blue); }
+  .subtitle {
+    color: var(--pt-muted);
+    font-size: 17px;
+    max-width: 620px;
+    margin: 0 auto;
+  }
+  .card {
+    background: var(--pt-surface);
+    border-radius: var(--radius);
+    border: 1px solid var(--pt-border);
+    padding: 28px;
+    margin-bottom: 24px;
+    box-shadow: var(--shadow-sm);
+  }
+  .card h2 {
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 20px;
+    margin: 0 0 16px;
+    color: var(--pt-ink);
+    font-weight: 700;
+    letter-spacing: -.02em;
+  }
+  .steps {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px;
+  }
+  .steps li {
+    background: var(--pt-bg);
+    padding: 14px 16px;
+    border-radius: var(--radius-sm);
+    font-size: 14px;
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .steps li .n {
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--pt-blue);
+    color: white;
+    font-weight: 700;
+    font-size: 12px;
+    display: grid;
+    place-items: center;
+  }
+  .note {
+    background: var(--pt-blue-soft);
+    border-left: 3px solid var(--pt-blue);
+    padding: 14px 18px;
+    border-radius: var(--radius-sm);
+    font-size: 14px;
+    color: var(--pt-ink-soft);
+    margin-top: 18px;
+  }
+  .note strong { color: var(--pt-ink); }
+
+  /* Drop zone */
+  .dropzone {
+    border: 2px dashed var(--pt-border);
+    border-radius: var(--radius);
+    background: var(--pt-surface);
+    padding: 56px 24px;
+    text-align: center;
+    transition: all .2s ease;
+    cursor: pointer;
+  }
+  .dropzone:hover, .dropzone.dragover {
+    border-color: var(--pt-blue);
+    background: var(--pt-blue-soft);
+  }
+  .dropzone .icon {
+    font-size: 44px;
+    margin-bottom: 12px;
+    display: block;
+  }
+  .dropzone .label {
+    font-weight: 600;
+    color: var(--pt-ink);
+    margin-bottom: 4px;
+    font-size: 17px;
+  }
+  .dropzone .hint {
+    color: var(--pt-muted);
+    font-size: 14px;
+  }
+  #fileInput { display: none; }
+
+  /* File list */
+  .file-list {
+    margin-top: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .file-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    background: var(--pt-bg);
+    border-radius: var(--radius-sm);
+    font-size: 14px;
+  }
+  .file-row .name { color: var(--pt-ink); font-weight: 500; word-break: break-all; }
+  .file-row .meta { color: var(--pt-muted); font-size: 12px; margin-left: 12px; flex-shrink: 0; }
+  .file-row .remove {
+    background: none;
+    border: none;
+    color: var(--pt-muted);
+    cursor: pointer;
+    font-size: 18px;
+    line-height: 1;
+    padding: 4px 8px;
+    border-radius: 6px;
+    transition: all .15s;
+  }
+  .file-row .remove:hover { background: var(--pt-error-bg); color: var(--pt-error); }
+
+  /* Stats */
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 14px;
+    margin-top: 22px;
+  }
+  .stat {
+    background: var(--pt-bg);
+    padding: 18px 20px;
+    border-radius: var(--radius-sm);
+    border-left: 3px solid var(--pt-blue);
+  }
+  .stat .value {
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--pt-ink);
+    line-height: 1.1;
+    letter-spacing: -.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat .label {
+    font-size: 12px;
+    color: var(--pt-muted);
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    font-weight: 600;
+    margin-top: 4px;
+  }
+
+  /* Buttons */
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 24px;
+  }
+  button.btn {
+    font-family: inherit;
+    font-weight: 600;
+    font-size: 15px;
+    padding: 12px 20px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: all .15s ease;
+    border: 1px solid transparent;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  button.btn:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+  }
+  button.btn-primary {
+    background: var(--pt-blue);
+    color: white;
+  }
+  button.btn-primary:hover:not(:disabled) {
+    background: var(--pt-blue-dark);
+    transform: translateY(-1px);
+  }
+  button.btn-secondary {
+    background: var(--pt-surface);
+    color: var(--pt-ink);
+    border-color: var(--pt-border);
+  }
+  button.btn-secondary:hover:not(:disabled) {
+    border-color: var(--pt-ink);
+  }
+  /* Neon-accent download button — used sparingly (the one '10%' moment) */
+  button.btn-download {
+    background: var(--pt-neon);
+    color: var(--pt-ink);
+    font-weight: 700;
+    border: 1px solid var(--pt-neon-dark);
+  }
+  button.btn-download:hover:not(:disabled) {
+    background: var(--pt-neon-dark);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(204,255,0,.35);
+  }
+
+  /* Status */
+  .status {
+    margin-top: 16px;
+    padding: 12px 16px;
+    border-radius: var(--radius-sm);
+    font-size: 14px;
+    display: none;
+  }
+  .status.show { display: block; }
+  .status.info { background: var(--pt-blue-soft); color: var(--pt-blue-dark); }
+  .status.error { background: var(--pt-error-bg); color: var(--pt-error); }
+
+  /* Downloads grid */
+  .downloads {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .download-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 20px;
+    background: var(--pt-bg);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--pt-border);
+  }
+  .download-card .info { flex: 1; }
+  .download-card .title {
+    font-weight: 600;
+    color: var(--pt-ink);
+    margin-bottom: 2px;
+  }
+  .download-card .desc {
+    color: var(--pt-muted);
+    font-size: 13px;
+  }
+  .download-card .badge-num {
+    background: var(--pt-blue-soft);
+    color: var(--pt-blue-dark);
+    font-weight: 700;
+    font-size: 12px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    margin-left: 8px;
+  }
+
+  footer {
+    text-align: center;
+    color: var(--pt-muted);
+    font-size: 13px;
+    margin-top: 48px;
+  }
+  footer a { color: var(--pt-blue); text-decoration: none; }
+
+  .preview {
+    margin-top: 14px;
+    background: #0B1020;
+    color: #D6DFFF;
+    padding: 14px 16px;
+    border-radius: var(--radius-sm);
+    font-family: 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    line-height: 1.55;
+    overflow-x: auto;
+    max-height: 240px;
+    overflow-y: auto;
+    white-space: pre;
+  }
+  details summary {
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--pt-muted);
+    font-weight: 500;
+    user-select: none;
+    margin-top: 8px;
+  }
+  details summary:hover { color: var(--pt-ink); }
+
+  /* Warning banner */
+  .warning-banner {
+    background: var(--pt-warn-bg);
+    border: 1px solid #FCD34D;
+    border-radius: var(--radius-sm);
+    padding: 14px 18px;
+    margin-bottom: 24px;
+    font-size: 14px;
+    color: #78350F;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .warning-banner .icon {
+    flex-shrink: 0;
+    font-size: 18px;
+    line-height: 1.4;
+  }
+  .warning-banner strong { color: #78350F; }
+  .warning-banner a { color: var(--pt-blue-dark); font-weight: 600; }
+
+  /* Scope / about card */
+  .scope {
+    background: var(--pt-blue-soft);
+    border: 1px solid #B5C5FF;
+    border-radius: var(--radius-sm);
+    padding: 16px 20px;
+    margin-bottom: 24px;
+    font-size: 14px;
+    color: var(--pt-ink-soft);
+  }
+  .scope .version-tag {
+    display: inline-block;
+    background: var(--pt-blue);
+    color: white;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-right: 8px;
+    vertical-align: middle;
+  }
+  .scope p { margin: 6px 0; }
+  .scope p:first-of-type { margin-top: 4px; }
+  .scope a {
+    color: var(--pt-blue-dark);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .scope a:hover { text-decoration: underline; }
+
+  /* Inline alert for mixed-currency etc. shown in results */
+  .alert-inline {
+    background: var(--pt-warn-bg);
+    border-left: 3px solid #FCD34D;
+    padding: 12px 16px;
+    border-radius: var(--radius-sm);
+    font-size: 13.5px;
+    color: #78350F;
+    margin-top: 16px;
+  }
+  .alert-inline strong { color: #78350F; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="hero">
+    <span class="badge">Internal  · Partner Growth</span>
+    <h1>Chain Wallet <span class="accent">Migrator</span></h1>
+    <p class="subtitle">Consolidate tenant-level wallet balances of any chain into a single organization-level Chain Wallet — and zero out the source tenants in one go.</p>
+  </header>
+
+  <div class="warning-banner">
+    <span class="icon">⚠️</span>
+    <div>
+      <strong>Not yet validated by engineering.</strong> This tool may contain errors. Always review the consolidated totals and a sample of user balances against the source exports before running the imports. Use at your own risk.
+      <br><br><strong>Recommendation:</strong> keep the original tenant exports as backups in a Google Drive folder before running the imports.
+    </div>
+  </div>
+
+  <div class="scope">
+    <p><span class="version-tag">v1</span><strong>Purpose:</strong> migrate <strong>all</strong> tenant-level wallet balances of a chain into <strong>one</strong> organization-level Chain Wallet, and zero out the source tenants.</p>
+    <p><strong>Do not use</strong> if the chain still needs separate or partial wallets per tenant.</p>
+    <p><strong>Feedback &amp; questions:</strong> <a href="https://syltekteam.slack.com/archives/C0B7MJZ2F5E" target="_blank" rel="noopener">#chain-wallet-migrator-tool</a> on Slack.</p>
+  </div>
+
+  <section class="card">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li><span class="n">1</span><span>Export the customer database from every tenant of the chain.</span></li>
+      <li><span class="n">2</span><span>Drop all export files in the area below.</span></li>
+      <li><span class="n">3</span><span>Review the consolidated totals and summary.</span></li>
+      <li><span class="n">4</span><span>Download the consolidated import and the zero-out files.</span></li>
+    </ol>
+    <div class="note">
+      <strong>What you'll get:</strong>
+      <br>① <em>organization_wallet_import.csv</em> — import this <strong>once at organization level</strong> to top up every Chain Wallet with the consolidated balance.
+      <br>② <em>tenant_zero_out_files.zip</em> — one file per tenant, import each <strong>inside its own tenant</strong> to zero the source wallets so balances are not double-counted.
+      <br>③ <em>migration_summary.csv</em> — audit log of every user's wallet breakdown, for reconciliation.
+      <br><br><strong>Currency:</strong> detected automatically from the <code>currency</code> column of each export — works for any chain in any region. If multiple currencies appear across exports, you'll see a warning in the Review step (you cannot sum balances across currencies).
+      <br><strong>Number format:</strong> balances use a comma decimal separator (<code>198,25</code>) as required by the <a href="https://helpmanager.playtomic.com/hc/en-gb/articles/20535575911825" target="_blank" rel="noopener" style="color:var(--pt-blue);text-decoration:none">Playtomic wallet importer</a>.
+      <br><strong>Privacy:</strong> all processing happens in your browser. Nothing is uploaded.
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>1. Drop tenant exports</h2>
+    <div class="dropzone" id="dropzone">
+      <span class="icon">📁</span>
+      <div class="label">Click or drag CSV files here</div>
+      <div class="hint">Drop every tenant export from the chain at once</div>
+    </div>
+    <input type="file" id="fileInput" accept=".csv" multiple>
+    <div class="file-list" id="fileList"></div>
+    <div class="actions">
+      <button class="btn btn-primary" id="processBtn" disabled>Process files</button>
+      <button class="btn btn-secondary" id="clearBtn" disabled>Clear all</button>
+    </div>
+    <div class="status" id="status"></div>
+  </section>
+
+  <section class="card" id="resultsCard" style="display:none">
+    <h2>2. Review</h2>
+    <div class="stats" id="stats"></div>
+    <div id="reviewAlerts"></div>
+    <details id="previewWrap" style="margin-top:18px">
+      <summary>Preview consolidated import (first 8 rows)</summary>
+      <pre class="preview" id="preview"></pre>
+    </details>
+  </section>
+
+  <section class="card" id="downloadsCard" style="display:none">
+    <h2>3. Download</h2>
+    <div class="downloads" id="downloads"></div>
+  </section>
+
+  <footer>
+    Playtomic Chain Wallet Migrator · internal tool · runs entirely in your browser
+  </footer>
+</div>
+
+<script>
+// =====================================================================
+// State
+// =====================================================================
+const state = {
+  files: [],            // [{file, name, size}]
+  parsed: [],           // [{tenant, fileName, rows: [...], walletCols: [...]}]
+  org: new Map(),       // emailLower -> {emailOriginal, name, currency, total, breakdown: [{tenant, wallet, amount}], tenants: Set}
+  zeroOut: new Map(),   // fileName -> [{email, walletName}]
+  results: null         // {orgCsv, zeroOutZip, summaryCsv}
+};
+
+// =====================================================================
+// DOM
+// =====================================================================
+const dz = document.getElementById('dropzone');
+const fi = document.getElementById('fileInput');
+const fl = document.getElementById('fileList');
+const processBtn = document.getElementById('processBtn');
+const clearBtn = document.getElementById('clearBtn');
+const statusEl = document.getElementById('status');
+const resultsCard = document.getElementById('resultsCard');
+const downloadsCard = document.getElementById('downloadsCard');
+const statsEl = document.getElementById('stats');
+const reviewAlertsEl = document.getElementById('reviewAlerts');
+const previewEl = document.getElementById('preview');
+const downloadsEl = document.getElementById('downloads');
+
+// =====================================================================
+// File handling
+// =====================================================================
+dz.addEventListener('click', () => fi.click());
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+dz.addEventListener('drop', e => {
+  e.preventDefault();
+  dz.classList.remove('dragover');
+  addFiles(Array.from(e.dataTransfer.files));
+});
+fi.addEventListener('change', e => addFiles(Array.from(e.target.files)));
+
+function addFiles(list) {
+  const csvs = list.filter(f => f.name.toLowerCase().endsWith('.csv'));
+  if (csvs.length !== list.length) {
+    showStatus(`Only CSV files are accepted. Ignored ${list.length - csvs.length} non-CSV file(s).`, 'error');
+  }
+  for (const f of csvs) {
+    if (!state.files.some(x => x.file.name === f.name && x.file.size === f.size)) {
+      state.files.push({ file: f, name: f.name, size: f.size });
+    }
+  }
+  renderFiles();
+  fi.value = '';
+}
+
+function removeFile(idx) {
+  state.files.splice(idx, 1);
+  renderFiles();
+}
+
+function clearAll() {
+  state.files = [];
+  state.parsed = [];
+  state.org = new Map();
+  state.zeroOut = new Map();
+  state.results = null;
+  renderFiles();
+  resultsCard.style.display = 'none';
+  downloadsCard.style.display = 'none';
+  hideStatus();
+}
+clearBtn.addEventListener('click', clearAll);
+
+function renderFiles() {
+  fl.innerHTML = '';
+  if (state.files.length === 0) {
+    processBtn.disabled = true;
+    clearBtn.disabled = true;
+    return;
+  }
+  state.files.forEach((f, i) => {
+    const row = document.createElement('div');
+    row.className = 'file-row';
+    row.innerHTML = `
+      <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:0">
+        <span style="font-size:18px">📄</span>
+        <span class="name">${escapeHtml(f.name)}</span>
+        <span class="meta">${formatBytes(f.size)}</span>
+      </div>
+      <button class="remove" data-idx="${i}" title="Remove">×</button>
+    `;
+    row.querySelector('.remove').addEventListener('click', () => removeFile(i));
+    fl.appendChild(row);
+  });
+  processBtn.disabled = false;
+  clearBtn.disabled = false;
+}
+
+// =====================================================================
+// Parsing & consolidation
+// =====================================================================
+processBtn.addEventListener('click', () => process().catch(e => {
+  console.error(e);
+  showStatus(`Error: ${e.message}`, 'error');
+}));
+
+async function process() {
+  showStatus('Reading files…', 'info');
+  state.parsed = [];
+  state.org = new Map();
+  state.zeroOut = new Map();
+
+  for (const item of state.files) {
+    const text = await item.file.text();
+    const parsed = Papa.parse(text, { header: true, skipEmptyLines: true });
+    if (parsed.errors && parsed.errors.length) {
+      console.warn(`Parse warnings in ${item.name}:`, parsed.errors.slice(0, 3));
+    }
+    const fields = parsed.meta.fields || [];
+    const sowIdx = fields.indexOf('sum_of_wallets');
+    if (sowIdx === -1) {
+      throw new Error(`File "${item.name}" is missing required column "sum_of_wallets". Is this a Playtomic tenant export?`);
+    }
+    if (!fields.includes('email')) {
+      throw new Error(`File "${item.name}" is missing required column "email".`);
+    }
+    const walletCols = fields.slice(sowIdx + 1);
+    if (walletCols.length === 0) {
+      console.warn(`File "${item.name}" has no wallet columns — skipping.`);
+      continue;
+    }
+    const tenant = friendlyTenantName(item.name);
+    state.parsed.push({ tenant, fileName: item.name, walletCols, rows: parsed.data });
+  }
+
+  if (state.parsed.length === 0) {
+    showStatus('No valid tenant exports found.', 'error');
+    return;
+  }
+
+  showStatus('Consolidating balances…', 'info');
+  consolidate();
+
+  showStatus('Generating files…', 'info');
+  state.results = buildOutputs();
+
+  renderResults();
+  renderDownloads();
+  showStatus(`Done. Processed ${state.parsed.length} tenant${state.parsed.length === 1 ? '' : 's'}.`, 'info');
+}
+
+function consolidate() {
+  for (const t of state.parsed) {
+    const zRows = [];
+    for (const row of t.rows) {
+      const emailRaw = (row.email || '').trim();
+      if (!emailRaw) continue;
+      const email = emailRaw.toLowerCase();
+
+      for (const w of t.walletCols) {
+        const amt = parseAmount(row[w]);
+        if (amt > 0) {
+          let u = state.org.get(email);
+          if (!u) {
+            u = {
+              emailOriginal: emailRaw,
+              name: (row.name || '').trim(),
+              currency: (row.currency || '').trim(),
+              total: 0,
+              breakdown: [],
+              tenants: new Set()
+            };
+            state.org.set(email, u);
+          } else {
+            if (!u.name && row.name) u.name = row.name.trim();
+            if (!u.currency && row.currency) u.currency = row.currency.trim();
+          }
+          u.total += amt;
+          u.breakdown.push({ tenant: t.tenant, wallet: w, amount: amt });
+          u.tenants.add(t.tenant);
+          zRows.push({ email: emailRaw, walletName: w });
+        }
+      }
+    }
+    state.zeroOut.set(t.fileName, zRows);
+  }
+}
+
+// =====================================================================
+// Output building
+// =====================================================================
+function buildOutputs() {
+  // 1. Org-level consolidated import
+  const orgRows = [['email', 'wallet_balance']];
+  const sortedUsers = [...state.org.entries()].sort((a, b) => b[1].total - a[1].total);
+  for (const [, u] of sortedUsers) {
+    if (u.total > 0) {
+      orgRows.push([u.emailOriginal, formatBalance(u.total)]);
+    }
+  }
+  const orgCsv = toCsv(orgRows);
+
+  // 2. Per-tenant zero-out files
+  const zeroOutFiles = [];
+  for (const [originalName, rows] of state.zeroOut.entries()) {
+    const out = [['email', 'wallet_name', 'wallet_balance']];
+    for (const r of rows) {
+      out.push([r.email, r.walletName, formatBalance(0)]);
+    }
+    const newName = originalName.replace(/\.csv$/i, '') + '-ZEROED.csv';
+    zeroOutFiles.push({ fileName: newName, csv: toCsv(out), rowCount: rows.length });
+  }
+
+  // 3. Migration summary
+  const summaryRows = [['email', 'name', 'total_consolidated_balance', 'currency', 'tenants_with_balance', 'wallet_count', 'wallet_breakdown']];
+  for (const [, u] of sortedUsers) {
+    const breakdownStr = u.breakdown
+      .map(b => `${b.tenant} / ${b.wallet.trim()}: ${formatNum(b.amount)}`)
+      .join(' | ');
+    summaryRows.push([
+      u.emailOriginal,
+      u.name,
+      formatBalance(u.total),
+      u.currency,
+      u.tenants.size,
+      u.breakdown.length,
+      breakdownStr
+    ]);
+  }
+  const summaryCsv = toCsv(summaryRows);
+
+  return { orgCsv, zeroOutFiles, summaryCsv, sortedUsers };
+}
+
+// =====================================================================
+// Rendering
+// =====================================================================
+function renderResults() {
+  const r = state.results;
+  const totalUsers = r.sortedUsers.filter(([, u]) => u.total > 0).length;
+  const grandTotal = r.sortedUsers.reduce((s, [, u]) => s + u.total, 0);
+  const currencies = [...new Set(r.sortedUsers.map(([, u]) => u.currency).filter(Boolean))];
+  const currencyLabel = currencies.length === 1 ? currencies[0] : (currencies.length ? 'mixed' : '');
+
+  const totalZeroRows = [...state.zeroOut.values()].reduce((s, rows) => s + rows.length, 0);
+
+  statsEl.innerHTML = `
+    <div class="stat"><div class="value">${state.parsed.length}</div><div class="label">Tenants processed</div></div>
+    <div class="stat"><div class="value">${totalUsers.toLocaleString()}</div><div class="label">Users to migrate</div></div>
+    <div class="stat"><div class="value">${formatNum(grandTotal)}${currencyLabel ? ' <span style="font-size:14px;color:var(--pt-muted);font-weight:500">' + escapeHtml(currencyLabel) + '</span>' : ''}</div><div class="label">Total balance moving</div></div>
+    <div class="stat"><div class="value">${totalZeroRows.toLocaleString()}</div><div class="label">Wallet rows to zero</div></div>
+  `;
+
+  // Surface alerts about the dataset
+  const alerts = [];
+  if (currencies.length > 1) {
+    alerts.push(`<strong>Multiple currencies detected (${currencies.map(escapeHtml).join(', ')}).</strong> Balances from different currencies have been summed as raw numbers, which is mathematically incorrect for a real migration. Verify that all tenants in this chain operate in the same currency, or split the migration per currency.`);
+  } else if (currencies.length === 0) {
+    alerts.push(`<strong>No currency detected in the exports.</strong> The org-level wallet uses whichever currency is configured on it — confirm this matches the source tenants before importing.`);
+  }
+  reviewAlertsEl.innerHTML = alerts.map(html => `<div class="alert-inline">⚠️ ${html}</div>`).join('');
+
+  const lines = r.orgCsv.split('\n').slice(0, 9).join('\n');
+  previewEl.textContent = lines + (r.orgCsv.split('\n').length > 9 ? '\n…' : '');
+
+  resultsCard.style.display = 'block';
+}
+
+function renderDownloads() {
+  const r = state.results;
+  const totalUsers = r.sortedUsers.filter(([, u]) => u.total > 0).length;
+
+  downloadsEl.innerHTML = '';
+
+  downloadsEl.appendChild(makeDownloadCard({
+    title: '① Organization-level import',
+    desc: `Import this at organization level. ${totalUsers.toLocaleString()} users with consolidated balances.`,
+    badge: `${totalUsers} rows`,
+    btnLabel: 'Download CSV',
+    onClick: () => downloadText(r.orgCsv, 'organization_wallet_import.csv', 'text/csv')
+  }));
+
+  downloadsEl.appendChild(makeDownloadCard({
+    title: '② Tenant zero-out files (ZIP)',
+    desc: `One file per tenant. Import each in its own tenant to zero the source wallets.`,
+    badge: `${r.zeroOutFiles.length} files`,
+    btnLabel: 'Download ZIP',
+    onClick: async () => {
+      const zip = new JSZip();
+      for (const f of r.zeroOutFiles) {
+        zip.file(f.fileName, f.csv);
+      }
+      zip.file('README.txt',
+`Playtomic Chain Wallet Migrator — Tenant zero-out files
+Generated: ${new Date().toISOString()}
+
+Each CSV is in the Playtomic tenant-level multi-wallet import format:
+  email, wallet_name, wallet_balance
+
+Number format: wallet_balance uses a comma (,) as decimal separator —
+required by the Playtomic wallet importer. Values containing commas are
+wrapped in double quotes per RFC 4180 (e.g. "0,00").
+
+Upload each file into its corresponding tenant after running the
+organization-level import. This will zero out the source wallets so
+balances are not double-counted.
+
+Files:
+${r.zeroOutFiles.map(f => `  - ${f.fileName}  (${f.rowCount} rows)`).join('\n')}
+`);
+      const blob = await zip.generateAsync({ type: 'blob' });
+      downloadBlob(blob, 'tenant_zero_out_files.zip');
+    }
+  }));
+
+  downloadsEl.appendChild(makeDownloadCard({
+    title: '③ Migration summary (audit log)',
+    desc: `Per-user breakdown of every wallet that contributed to the consolidated balance.`,
+    badge: `${totalUsers} users`,
+    btnLabel: 'Download CSV',
+    onClick: () => downloadText(r.summaryCsv, 'migration_summary.csv', 'text/csv')
+  }));
+
+  downloadsCard.style.display = 'block';
+}
+
+function makeDownloadCard({ title, desc, badge, btnLabel, onClick }) {
+  const el = document.createElement('div');
+  el.className = 'download-card';
+  el.innerHTML = `
+    <div class="info">
+      <div class="title">${escapeHtml(title)}<span class="badge-num">${escapeHtml(badge)}</span></div>
+      <div class="desc">${escapeHtml(desc)}</div>
+    </div>
+    <button class="btn btn-download">${escapeHtml(btnLabel)}</button>
+  `;
+  el.querySelector('button').addEventListener('click', onClick);
+  return el;
+}
+
+// =====================================================================
+// Helpers
+// =====================================================================
+function parseAmount(v) {
+  if (v == null) return 0;
+  let s = String(v).trim();
+  if (!s) return 0;
+  if (s.includes(',') && s.includes('.')) {
+    s = s.replace(/\./g, '').replace(',', '.');
+  } else if (s.includes(',') && !s.includes('.')) {
+    s = s.replace(',', '.');
+  }
+  const n = parseFloat(s);
+  return isNaN(n) ? 0 : n;
+}
+
+function round2(n) { return Math.round(n * 100) / 100; }
+function formatNum(n) {
+  return round2(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+// Playtomic wallet importer requires comma (,) as the decimal separator, not a dot.
+// See: https://helpmanager.playtomic.com/hc/en-gb/articles/20535575911825
+// The CSV writer (csvField) will automatically quote any value containing a comma,
+// so "198,25" becomes the field "198,25" in the file.
+function formatBalance(n) {
+  const r = round2(n);
+  // Always 2 decimals, comma separator, no thousands separator.
+  return r.toFixed(2).replace('.', ',');
+}
+
+function friendlyTenantName(fileName) {
+  let s = fileName.replace(/\.csv$/i, '');
+  s = s.replace(/-customers.*$/i, '');
+  s = s.replace(/__/g, ' ');
+  s = s.replace(/_/g, ' ');
+  s = s.replace(/\s+/g, ' ').trim();
+  return s;
+}
+
+function toCsv(rows) {
+  return rows.map(r => r.map(csvField).join(',')).join('\n');
+}
+function csvField(v) {
+  if (v == null) return '';
+  const s = String(v);
+  if (/[",\n\r]/.test(s)) {
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  return s;
+}
+
+function downloadText(text, filename, mime) {
+  const blob = new Blob([text], { type: mime + ';charset=utf-8' });
+  downloadBlob(blob, filename);
+}
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function showStatus(msg, type) {
+  statusEl.textContent = msg;
+  statusEl.className = 'status show ' + type;
+}
+function hideStatus() { statusEl.className = 'status'; }
+
+function formatBytes(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+  return (b / 1024 / 1024).toFixed(2) + ' MB';
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[ch]);
+}
+</script>
+</body>
+</html>
